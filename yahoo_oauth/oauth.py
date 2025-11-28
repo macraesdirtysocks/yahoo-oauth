@@ -39,19 +39,31 @@ class BaseOAuth(object):
         access_token : access token
         access_token_secret : access token secret
         from_file : file containing the credentials
+        from_json : json string containing the credentials
         base_url : Base url
         """
         self.oauth_version = oauth_version
         data = {}
+        # Load from file
         if kwargs.get('from_file'):
             logger.debug("Checking ")
             self.from_file = kwargs.get('from_file')
             data = get_data(self.from_file)
             vars(self).update(data)
+        elif kwargs.get('from_json'):
+            # Load from a JSON string (e.g., from AWS Secrets Manager)
+            try:
+                self.from_json = kwargs.get('from_json')
+                data = json.loads(kwargs.get('from_json'))
+                vars(self).update(data)
+            except (TypeError, ValueError) as e:
+                logger.error("Invalid JSON provided to 'from_json': {0}".format(e))
+                raise
         else:
             self.consumer_key = consumer_key
             self.consumer_secret = consumer_secret
 
+        # Merge remaining kwargs after loading data
         vars(self).update(kwargs)
 
         self.oauth_version = oauth_version
@@ -91,6 +103,7 @@ class BaseOAuth(object):
         # Getting session
         self.session = self.oauth.get_session(token=self.access_token)
 
+        # Only write to file if store_file is True and a file path is available or default
         if self.store_file:
             write_data(data, vars(self).get('from_file', 'secrets.json'))
 
